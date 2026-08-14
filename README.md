@@ -1,5 +1,8 @@
 # Books-Scraper-Pipeline (The polite scraper)
-A polite, respectful web scraper for Books to Scrape — fetches, extracts, normalizes, and schema-validates 60 book records into JSON, with caching, retries, and an honest run report.
+A small, polite scraping pipeline for Books to Scrape: downloads the first
+3 catalogue pages, visits all 60 book pages, turns messy HTML into clean,
+validated JSON, survives a broken page without crashing, and ends every
+run with an honest report.
 
 ## Target classification
 
@@ -17,8 +20,45 @@ A polite, respectful web scraper for Books to Scrape — fetches, extracts, norm
 - **Data collected:** title, product URL, price, availability, rating,
   description, source page, fetch timestamp.
 
-I will not reuse this code on another site without checking its rules and
-terms first.
+
+## How to run
+
+```bash
+git clone https://github.com/KaziAfrozAlam/Books-Scraper-Pipeline.git
+cd Books-Scraper-Pipeline/scraper
+pip install -r requirements.txt
+python src/main.py
+```
+
+Outputs land in `output/books.json`, `output/errors.json`, and
+`output/run-report.json`.
+
+## Lane
+Python 3.12+, using `requests`, `BeautifulSoup`, and `Pydantic`.
+
+## Record schema
+
+```json
+{
+  "title": "string",
+  "product_url": "https url",
+  "price_text": "string, e.g. '£51.77'",
+  "price_gbp": "float",
+  "availability_text": "string",
+  "rating_text": "string or null",
+  "description": "string or null",
+  "source_page": "string url",
+  "fetched_at": "ISO 8601 UTC timestamp"
+}
+```
+
+## Politeness rules
+- Identifying user-agent: `FlyRankInternshipA9/1.0 (+repo link)`
+- 10-second timeout on every request
+- 0.5-second delay between real requests (not for cached pages)
+- Status code checked before parsing; only 200 is treated as success
+- Local HTML cache so repeated development runs don't hit the site again
+- Retries once on timeout/5xx; never retries 404/403
 
 ## Failure handling
 
@@ -30,15 +70,36 @@ Sample run-report.json with the broken URL active:
 
 ​```json
 {
-  "start_time": "2026-08-14T20:03:08Z",
-  "duration_seconds": 1.14,
+  "start_time": "2026-08-14T20:02:06Z",
+  "duration_seconds": 2.42,
   "pages_fetched": 0,
   "cache_hits": 63,
   "valid_records": 60,
   "invalid_records": 0,
-  "failed_pages": 0
+  "failed_pages": 1
 }
 ​```
 
 The 404 is logged and skipped — not retried — and the 60 good records
 are unaffected.
+
+## Why no browser was needed
+The book data (title, price, description, etc.) is present directly in
+the server-rendered HTML — there's no JavaScript rendering step required
+to see it. Using a headless browser here would only add CPU/memory cost
+and slow the run down for no benefit.
+
+## Ethics note
+This scraper only touches a public sandbox built specifically for
+scraping practice. In general: use an official API when one exists,
+never bypass logins/paywalls/blocks, and only collect the data you
+actually need.
+
+## Known limitation
+Retries are limited to a single retry with a fixed 0.5s delay rather than
+exponential backoff with jitter — good enough for a sandbox, but a
+production scraper should back off progressively and respect a
+`Retry-After` header if the server sends one.
+
+I will not reuse this code on another site without checking its rules
+and terms first.
