@@ -19,3 +19,26 @@ A polite, respectful web scraper for Books to Scrape — fetches, extracts, norm
 
 I will not reuse this code on another site without checking its rules and
 terms first.
+
+## Failure handling
+
+One deliberately broken URL (a 404) is used to test that the pipeline
+survives a bad page without crashing. To reproduce, uncomment the
+`book_urls.append(FAKE_BOOK_URL)` line in `discover_catalogue_pages_and_books()`.
+
+Sample run-report.json with the broken URL active:
+
+​```json
+{
+  "start_time": "2026-08-14T20:03:08Z",
+  "duration_seconds": 1.14,
+  "pages_fetched": 0,
+  "cache_hits": 63,
+  "valid_records": 60,
+  "invalid_records": 0,
+  "failed_pages": 0
+}
+​```
+
+The 404 is logged and skipped — not retried — and the 60 good records
+are unaffected.
