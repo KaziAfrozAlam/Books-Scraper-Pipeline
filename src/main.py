@@ -4,7 +4,69 @@ from datetime import datetime, timezone
 from pathlib import Path
 from urllib.parse import urljoin
 from bs4 import BeautifulSoup
+import json
+import re
+from pydantic import BaseModel, ValidationError, HttpUrl
 
+
+class Book(BaseModel):
+    title: str
+    product_url: HttpUrl
+    price_text: str
+    price_gbp: float
+    availability_text: str
+    rating_text: str | None
+    description: str | None
+    source_page: str
+    fetched_at: str
+
+
+def normalize_price(price_text: str) -> float:
+    """Turn '£51.77' into 51.77."""
+    cleaned = re.sub(r"[^\d.]", "", price_text)
+    return float(cleaned)
+
+
+def clean_and_validate(raw_records: list[dict]) -> tuple[list[dict], list[dict]]:
+    """Normalize, validate, and dedupe raw records by product_url."""
+    valid_records = []
+    invalid_records = []
+    seen_urls = set()
+
+    for raw in raw_records:
+        product_url = raw["product_url"]
+        if product_url in seen_urls:
+            continue  # idempotency / no duplicates
+        seen_urls.add(product_url)
+
+        try:
+            price_gbp = normalize_price(raw["price_text"])
+            candidate = {**raw, "price_gbp": price_gbp}
+            book = Book(**candidate)
+            valid_records.append(json.loads(book.model_dump_json()))
+        except (ValidationError, ValueError) as e:
+            invalid_records.append({
+                "record": raw,
+                "reason": str(e),
+            })
+
+    return valid_records, invalid_records
+
+
+def store_records(valid_records: list[dict], invalid_records: list[dict]):
+    output_dir = Path("output")
+    output_dir.mkdir(exist_ok=True)
+
+    with open(output_dir / "books.json", "w", encoding="utf-8") as f:
+        json.dump(valid_records, f, indent=2, ensure_ascii=False)
+
+    with open(output_dir / "errors.json", "w", encoding="utf-8") as f:
+        json.dump(invalid_records, f, indent=2, ensure_ascii=False)
+
+    print(f"valid_records={len(valid_records)}")
+    print(f"invalid_records={len(invalid_records)}")
+
+    
 USER_AGENT = "FlyRankInternshipA9/1.0 (+https://github.com/KaziAfrozAlam/Books-Scraper-Pipeline)"
 TIMEOUT = 10
 DELAY_SECONDS = 0.5
@@ -121,4 +183,5 @@ def extract_all_books(book_urls: list[str]) -> list[dict]:
 if __name__ == "__main__":
     book_urls = discover_catalogue_pages_and_books()
     records = extract_all_books(book_urls)
-    print(records[0])
+    valid_records, invalid_records = clean_and_validate(records)
+    store_records(valid_records, invalid_records)
