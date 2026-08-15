@@ -1,138 +1,160 @@
-# Books-Scraper-Pipeline (The polite scraper)
-A small, polite scraping pipeline for Books to Scrape: downloads the first
-3 catalogue pages, visits all 60 book pages, turns messy HTML into clean,
-validated JSON, survives a broken page without crashing, and ends every
-run with an honest report.
+# The Polite Scraper
+
+The Polite Scraper is a beginner-readable Python 3.12+ web scraping pipeline for the public practice site [Books to Scrape](https://books.toscrape.com/). It processes exactly the first three catalogue pages, discovers the book detail links from those pages, validates normalized records with Pydantic, and writes JSON outputs.
+
+This implementation lives under `ai_polite_scraper/scraper/` so it stays isolated from the existing hand-built scraper in the repository.
 
 ## Target classification
 
-- **Site:** Books to Scrape (https://books.toscrape.com), part of the
-  toscrape.com scraping sandbox.
-- **Why this site is appropriate:** toscrape.com describes it as a fictional
-  bookstore built specifically for people to practise scraping on — it exists
-  for exactly this purpose.
-- **Scope:** the first 3 catalogue pages only (~60 books). No other pages,
-  no other site.
-- **robots.txt result:** `https://books.toscrape.com/robots.txt` returns a
-  404 — no robots file found. A missing file is not permission, it is just a
-  missing file; permission here comes from the site's own "built to be
-  scraped" statement, not from robots.txt.
-- **Data collected:** title, product URL, price, availability, rating,
-  description, source page, fetch timestamp.
+- **Target:** Books to Scrape (`https://books.toscrape.com/`).
+- **Classification:** public scraping practice sandbox for learning.
+- **Scope:** exactly the first 3 catalogue pages only.
+- **Data collected:** only title, product URL, price, availability, rating, description, source catalogue page, fetch timestamp, and normalized GBP price.
+- **Reuse rule:** this scraper must not be reused on another website without checking that site's rules and terms first.
 
+## Robots.txt result
 
-## How to run
+I checked `https://books.toscrape.com/robots.txt`; it returned **404 Not Found**. A missing `robots.txt` file is not permission. This project treats Books to Scrape as appropriate because it is a public sandbox made for scraping practice, and still limits scope and request rate.
+
+## Why Books to Scrape is appropriate
+
+Books to Scrape is intentionally designed as a practice bookstore for scraper training. It is suitable for this assignment because the data is fake, public, small, and server-rendered.
+
+## Installation
 
 ```bash
-git clone https://github.com/KaziAfrozAlam/Books-Scraper-Pipeline.git
-cd Books-Scraper-Pipeline/scraper
-pip install -r requirements.txt
-python src/main.py
+cd ai_polite_scraper/scraper
+python -m venv .venv
+source .venv/bin/activate
+python -m pip install -r requirements.txt
 ```
 
-Outputs land in `output/books.json`, `output/errors.json`, and
-`output/run-report.json`.
+## Copy-paste run command
 
-## Lane
-Python 3.12+, using `requests`, `BeautifulSoup`, and `Pydantic`.
+```bash
+cd ai_polite_scraper/scraper && python src/main.py
+```
+
+## Python version and dependencies
+
+- Python 3.12+
+- `requests` for HTTP
+- `beautifulsoup4` for parsing
+- `pydantic` for validation
+- `pytest` for deterministic local tests
+- Built-in `json`, `pathlib`, `datetime`, `time`, and `urllib.parse`
+
+## Project structure
+
+```text
+ai_polite_scraper/scraper/
+├── src/
+│   └── main.py
+├── cache/
+│   └── catalogue-page-1.html, book-*.html after live runs
+├── output/
+│   ├── books.json
+│   ├── errors.json
+│   └── run-report.json
+├── tests/
+│   ├── fixtures/
+│   └── test_pipeline.py
+├── README.md
+├── .gitignore
+└── requirements.txt
+```
 
 ## Record schema
 
+Each valid `books.json` record contains:
+
 ```json
 {
-  "title": "string",
-  "product_url": "https url",
-  "price_text": "string, e.g. '£51.77'",
-  "price_gbp": "float",
-  "availability_text": "string",
-  "rating_text": "string or null",
-  "description": "string or null",
-  "source_page": "string url",
-  "fetched_at": "ISO 8601 UTC timestamp"
+  "title": "A Light in the Attic",
+  "product_url": "https://books.toscrape.com/catalogue/a-light-in-the-attic_1000/index.html",
+  "price_text": "£51.77",
+  "price_gbp": 51.77,
+  "availability_text": "In stock (22 available)",
+  "rating_text": "Three",
+  "description": "...",
+  "source_page": "https://books.toscrape.com/catalogue/page-1.html",
+  "fetched_at": "2026-08-06T10:00:00Z"
 }
 ```
 
+If a description is absent, `description` is `null`. Missing data is not invented.
+
 ## Politeness rules
-- Identifying user-agent: `FlyRankInternshipA9/1.0 (+repo link)`
-- 10-second timeout on every request
-- 0.5-second delay between real requests (not for cached pages)
-- Status code checked before parsing; only 200 is treated as success
-- Local HTML cache so repeated development runs don't hit the site again
-- Retries once on timeout/5xx; never retries 404/403
+
+- **User-Agent:** `FlyRankInternship-A9/1.0 (+https://github.com/example/the-polite-scraper)`
+- **Timeout:** 10 seconds.
+- **Delay:** at least 500 ms after every real HTTP request.
+- **Status handling:** only HTTP 200 is success; 403 and 404 fail without retry.
+- **Retry handling:** timeout and 5xx are retried exactly once after a short wait.
+- **Cache behavior:** cached pages are read locally and reported as `CACHE HIT`; real requests are reported as `FETCH` with response size. HTML is never printed.
+
+## Validation behavior
+
+The Pydantic model requires all raw fields plus numeric `price_gbp`. `product_url` must be absolute HTTPS. Records that fail extraction, normalization, or validation are written to `output/errors.json` with a useful reason and are not included in `output/books.json`.
 
 ## Failure handling
 
-One deliberately broken URL (a 404) is used to test that the pipeline
-survives a bad page without crashing. To reproduce, uncomment the
-`book_urls.append(FAKE_BOOK_URL)` line in `discover_catalogue_pages_and_books()`.
+Each book detail page is processed independently. If one page fails, the run logs the error, skips that page, and continues. To safely test this without hammering the real site, call `main(include_broken_url=True)` from Python; this appends one deliberately fake local test URL and confirms the run survives.
 
-Sample run-report.json with the broken URL active:
+## Idempotency
 
-​```json
+The scraper rewrites `books.json`, `errors.json`, and `run-report.json` on each run from the canonical absolute `product_url` identity. Running twice does not append duplicates or turn 60 records into 120.
+
+## Example run report
+
+```json
 {
-  "start_time": "2026-08-14T20:02:06Z",
-  "duration_seconds": 2.42,
-  "pages_fetched": 0,
-  "cache_hits": 63,
+  "started_at": "2026-08-15T12:00:00Z",
+  "duration_seconds": 35.42,
+  "pages_fetched": 63,
+  "cache_hits": 0,
   "valid_records": 60,
   "invalid_records": 0,
-  "failed_pages": 1
+  "failed_pages": 0
 }
-​```
+```
 
-The 404 is logged and skipped — not retried — and the 60 good records
-are unaffected.
+On a second run, `pages_fetched` should drop and `cache_hits` should increase because cached HTML is reused.
 
-## Why no browser was needed
-The book data (title, price, description, etc.) is present directly in
-the server-rendered HTML — there's no JavaScript rendering step required
-to see it. Using a headless browser here would only add CPU/memory cost
-and slow the run down for no benefit.
+## Honest limitation
 
-## Ethics note
-This scraper only touches a public sandbox built specifically for
-scraping practice. In general: use an official API when one exists,
-never bypass logins/paywalls/blocks, and only collect the data you
-actually need.
+This scraper is intentionally scoped to one simple, server-rendered sandbox. It does not implement distributed scheduling, proxy rotation, JavaScript rendering, persistence beyond JSON files, or a generic multi-site rules engine.
 
-## Known limitation
-Retries are limited to a single retry with a fixed 0.5s delay rather than
-exponential backoff with jitter — good enough for a sandbox, but a
-production scraper should back off progressively and respect a
-`Retry-After` header if the server sends one.
+## Why the core assignment does not require a browser
 
-## CSV export
-`output/books.csv` mirrors `books.json`. Since CSV has no `null`, the
-optional `rating_text` and `description` fields are written as empty
-strings when missing. `description` may also contain commas or quotes,
-which are safely handled by Python's `csv` module's quoting.
+Books to Scrape serves the needed book data directly in HTML. Because the target pages do not require JavaScript rendering to expose the assigned fields, `requests` plus BeautifulSoup is simpler, faster, and more polite than Selenium or Playwright.
 
-## Selector fixtures
-`tests/fixtures/` contains two hand-crafted HTML fixtures — one with a
-missing description, one with extra whitespace — used to test the
-extraction logic without hitting the live site. Run with:
-`python tests/test_extraction.py` or `pytest tests/ -v`.
+## Ethics principle
 
-## Retry like a pro
-`fetch_page` retries up to 3 times on timeouts, HTTP 429, and 5xx errors,
-using exponential backoff with jitter (1s, 2s, 4s + up to 0.5s random),
-and honors the server's `Retry-After` header when present instead of
-guessing. 404 and 403 are never retried. Every attempt is logged as a
-structured line: `url=... status=... attempt=... outcome=...`.
+Prefer an official API when one exists. Never bypass logins, paywalls, CAPTCHAs, or blocks. Collect only the fields necessary for the stated purpose, and review each site's rules before scraping.
 
-## Changed since last run
-Each record is hashed (SHA-256 over all fields except `fetched_at`,
-which always changes) and compared against `output/record-hashes.json`
-from the previous run. The run prints a summary of new / changed /
-unchanged / gone records, then updates the snapshot for next time.
+## Verification checkpoints
 
-## Tiny dashboard
-`output/dashboard.html` is a self-contained static page summarizing the
-latest run: record count, price range, failed pages, cache hits, and
-new/changed/gone counts from change detection. Open it directly in a
-browser — no server needed.
+After a successful live run, verify:
 
-![Dashboard screenshot](docs/dashboard-screenshot.png)
+```bash
+python - <<'PY'
+import json
+from pathlib import Path
+out = Path('output')
+books = json.loads((out / 'books.json').read_text())
+errors = json.loads((out / 'errors.json').read_text())
+report = json.loads((out / 'run-report.json').read_text())
+raw_fields = {'title','product_url','price_text','availability_text','rating_text','description','source_page','fetched_at'}
+print('valid_records', len(books))
+print('unique_urls', len({b['product_url'] for b in books}))
+print('raw_fields_present', all(raw_fields <= b.keys() for b in books))
+print('numeric_price_gbp', all(isinstance(b['price_gbp'], float) for b in books))
+print('absolute_https_urls', all(b['product_url'].startswith('https://') for b in books))
+print('null_descriptions', sum(1 for b in books if b['description'] is None))
+print('errors', len(errors))
+print('run_report', report)
+PY
+```
 
-I will not reuse this code on another site without checking its rules
-and terms first.
+Also check terminal output for `catalogue_pages=3`, `discovered=60`, `unique_urls=60`, `FETCH` on first live run, and `CACHE HIT` on later runs. Run `pytest` to confirm the five deterministic parser/unit tests pass without internet access.
