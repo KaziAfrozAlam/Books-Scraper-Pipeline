@@ -120,5 +120,11 @@ and honors the server's `Retry-After` header when present instead of
 guessing. 404 and 403 are never retried. Every attempt is logged as a
 structured line: `url=... status=... attempt=... outcome=...`.
 
+## Changed since last run
+Each record is hashed (SHA-256 over all fields except `fetched_at`,
+which always changes) and compared against `output/record-hashes.json`
+from the previous run. The run prints a summary of new / changed /
+unchanged / gone records, then updates the snapshot for next time.
+
 I will not reuse this code on another site without checking its rules
 and terms first.

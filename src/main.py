@@ -5,6 +5,7 @@ import requests
 import csv
 import random
 import logging
+import hashlib
 from datetime import datetime, timezone
 from pathlib import Path
 from urllib.parse import urljoin
@@ -253,6 +254,47 @@ def clean_and_validate(raw_records: list[dict]) -> tuple[list[dict], list[dict]]
 
     return valid_records, invalid_records
 
+def hash_record(record: dict) -> str:
+    """Stable hash of a record's content (excluding fetched_at, which always changes)."""
+    stable_fields = {k: v for k, v in record.items() if k != "fetched_at"}
+    payload = json.dumps(stable_fields, sort_keys=True)
+    return hashlib.sha256(payload.encode("utf-8")).hexdigest()
+
+
+def detect_changes(valid_records: list[dict]) -> dict:
+    """Compare current records against the previous run's hash snapshot."""
+    hashes_path = Path("output") / "record-hashes.json"
+
+    current_hashes = {
+        record["product_url"]: hash_record(record) for record in valid_records
+    }
+
+    if hashes_path.exists():
+        previous_hashes = json.loads(hashes_path.read_text(encoding="utf-8"))
+    else:
+        previous_hashes = {}
+
+    new_urls = [u for u in current_hashes if u not in previous_hashes]
+    gone_urls = [u for u in previous_hashes if u not in current_hashes]
+    changed_urls = [
+        u for u in current_hashes
+        if u in previous_hashes and current_hashes[u] != previous_hashes[u]
+    ]
+    unchanged_urls = [
+        u for u in current_hashes
+        if u in previous_hashes and current_hashes[u] == previous_hashes[u]
+    ]
+
+    hashes_path.write_text(json.dumps(current_hashes, indent=2), encoding="utf-8")
+
+    summary = {
+        "new": len(new_urls),
+        "changed": len(changed_urls),
+        "unchanged": len(unchanged_urls),
+        "gone": len(gone_urls),
+    }
+    print(f"change_detection={summary}")
+    return summary
 
 def store_records(valid_records: list[dict], invalid_records: list[dict]):
     output_dir = Path("output")
@@ -320,4 +362,5 @@ if __name__ == "__main__":
     valid_records, invalid_records = clean_and_validate(records)
     store_records(valid_records, invalid_records)
     export_csv(valid_records)
+    detect_changes(valid_records)
     write_run_report(start_time, len(valid_records), len(invalid_records))
