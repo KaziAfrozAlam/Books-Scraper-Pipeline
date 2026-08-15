@@ -2,7 +2,7 @@
 
 The Polite Scraper is a beginner-readable Python 3.12+ web scraping pipeline for the public practice site [Books to Scrape](https://books.toscrape.com/). It processes exactly the first three catalogue pages, discovers the book detail links from those pages, validates normalized records with Pydantic, and writes JSON outputs.
 
-This implementation lives under `ai_polite_scraper/scraper/` so it stays isolated from the existing hand-built scraper in the repository.
+This implementation lives under `ai-version/` so it stays isolated from the existing hand-built scraper at the repository root.
 
 ## Target classification
 
@@ -23,7 +23,7 @@ Books to Scrape is intentionally designed as a practice bookstore for scraper tr
 ## Installation
 
 ```bash
-cd ai_polite_scraper/scraper
+cd ai-version
 python -m venv .venv
 source .venv/bin/activate
 python -m pip install -r requirements.txt
@@ -32,7 +32,7 @@ python -m pip install -r requirements.txt
 ## Copy-paste run command
 
 ```bash
-cd ai_polite_scraper/scraper && python src/main.py
+cd ai-version && python src/main.py
 ```
 
 ## Python version and dependencies
@@ -47,11 +47,9 @@ cd ai_polite_scraper/scraper && python src/main.py
 ## Project structure
 
 ```text
-ai_polite_scraper/scraper/
+ai-version/
 ├── src/
 │   └── main.py
-├── cache/
-│   └── catalogue-page-1.html, book-*.html after live runs
 ├── output/
 │   ├── books.json
 │   ├── errors.json
@@ -60,7 +58,6 @@ ai_polite_scraper/scraper/
 │   ├── fixtures/
 │   └── test_pipeline.py
 ├── README.md
-├── .gitignore
 └── requirements.txt
 ```
 
@@ -91,7 +88,7 @@ If a description is absent, `description` is `null`. Missing data is not invente
 - **Delay:** at least 500 ms after every real HTTP request.
 - **Status handling:** only HTTP 200 is success; 403 and 404 fail without retry.
 - **Retry handling:** timeout and 5xx are retried exactly once after a short wait.
-- **Cache behavior:** cached pages are read locally and reported as `CACHE HIT`; real requests are reported as `FETCH` with response size. HTML is never printed.
+- **Cache behavior:** cached pages are read locally from `ai-version/cache/` and reported as `CACHE HIT`; real requests are reported as `FETCH` with response size and cached for later runs. HTML is never printed. The cache directory is runtime-only and ignored by Git.
 
 ## Validation behavior
 
@@ -103,7 +100,7 @@ Each book detail page is processed independently. If one page fails, the run log
 
 ## Idempotency
 
-The scraper rewrites `books.json`, `errors.json`, and `run-report.json` on each run from the canonical absolute `product_url` identity. Running twice does not append duplicates or turn 60 records into 120.
+The scraper rewrites `output/books.json`, `output/errors.json`, and `output/run-report.json` on each run from the canonical absolute `product_url` identity. Running twice does not append duplicates or turn 60 records into 120.
 
 ## Example run report
 
@@ -157,4 +154,4 @@ print('run_report', report)
 PY
 ```
 
-Also check terminal output for `catalogue_pages=3`, `discovered=60`, `unique_urls=60`, `FETCH` on first live run, and `CACHE HIT` on later runs. Run `pytest` to confirm the five deterministic parser/unit tests pass without internet access.
+Also check terminal output for `catalogue_pages=3`, `discovered=60`, `unique_urls=60`, `FETCH` on first live run, and `CACHE HIT` on later runs. Run `python -m pytest tests -q` to confirm the five deterministic parser/unit tests pass without internet access.
