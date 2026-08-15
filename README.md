@@ -113,5 +113,12 @@ missing description, one with extra whitespace — used to test the
 extraction logic without hitting the live site. Run with:
 `python tests/test_extraction.py` or `pytest tests/ -v`.
 
+## Retry like a pro
+`fetch_page` retries up to 3 times on timeouts, HTTP 429, and 5xx errors,
+using exponential backoff with jitter (1s, 2s, 4s + up to 0.5s random),
+and honors the server's `Retry-After` header when present instead of
+guessing. 404 and 403 are never retried. Every attempt is logged as a
+structured line: `url=... status=... attempt=... outcome=...`.
+
 I will not reuse this code on another site without checking its rules
 and terms first.

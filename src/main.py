@@ -3,6 +3,8 @@ import json
 import re
 import requests
 import csv
+import random
+import logging
 from datetime import datetime, timezone
 from pathlib import Path
 from urllib.parse import urljoin
@@ -51,9 +53,28 @@ class FetchError(Exception):
 
 # ---------- Fetch ----------
 
+logging.basicConfig(
+    level=logging.INFO,
+    format="%(message)s",
+)
+logger = logging.getLogger("scraper")
+
+MAX_RETRIES = 3  # total attempts = 1 + MAX_RETRIES
+BASE_BACKOFF = 1.0  # seconds
+
+
+def log_structured(url: str, status, attempt: int, outcome: str):
+    """One structured log line: url, status, attempt, outcome — searchable by both people and programs."""
+    logger.info(
+        "url=%s status=%s attempt=%d outcome=%s",
+        url, status, attempt, outcome,
+    )
+
+
 def fetch_page(url: str, cache_filename: str) -> str:
     """Fetch a page politely, using a local cache if available.
-    Retries once on timeout or 5xx. Never retries 404/403."""
+    Retries with exponential backoff + jitter on timeout/5xx, respects Retry-After.
+    Never retries 404/403."""
     cache_path = CACHE_DIR / cache_filename
 
     if cache_path.exists():
@@ -63,11 +84,10 @@ def fetch_page(url: str, cache_filename: str) -> str:
         return html
 
     headers = {"User-Agent": USER_AGENT}
-    attempts = 0
-    max_attempts = 2  # one try + one retry
+    attempt = 0
 
-    while attempts < max_attempts:
-        attempts += 1
+    while attempt <= MAX_RETRIES:
+        attempt += 1
         try:
             response = requests.get(url, headers=headers, timeout=TIMEOUT)
             response.encoding = "utf-8"
@@ -77,27 +97,42 @@ def fetch_page(url: str, cache_filename: str) -> str:
                 html = response.text
                 cache_path.write_text(html, encoding="utf-8")
                 stats["pages_fetched"] += 1
+                log_structured(url, 200, attempt, "success")
                 print(f"FETCH — {cache_filename} ({len(html)} bytes)")
                 return html
 
             if response.status_code in (404, 403):
+                log_structured(url, response.status_code, attempt, "fatal_no_retry")
                 raise FetchError(f"{url} returned {response.status_code} — not retrying")
 
-            if response.status_code >= 500 and attempts < max_attempts:
-                print(f"RETRY — {url} returned {response.status_code}, retrying once")
-                time.sleep(DELAY_SECONDS)
+            if response.status_code == 429 or response.status_code >= 500:
+                if attempt > MAX_RETRIES:
+                    log_structured(url, response.status_code, attempt, "giving_up")
+                    raise FetchError(f"{url} returned {response.status_code} after {attempt} attempts")
+
+                retry_after = response.headers.get("Retry-After")
+                if retry_after:
+                    wait = float(retry_after)
+                else:
+                    wait = (BASE_BACKOFF * (2 ** (attempt - 1))) + random.uniform(0, 0.5)
+
+                log_structured(url, response.status_code, attempt, f"retrying_in_{wait:.1f}s")
+                time.sleep(wait)
                 continue
 
+            log_structured(url, response.status_code, attempt, "fatal_unexpected_status")
             raise FetchError(f"{url} returned {response.status_code}")
 
         except requests.exceptions.Timeout:
-            if attempts < max_attempts:
-                print(f"RETRY — {url} timed out, retrying once")
-                time.sleep(DELAY_SECONDS)
-                continue
-            raise FetchError(f"{url} timed out after {max_attempts} attempts")
+            if attempt > MAX_RETRIES:
+                log_structured(url, "timeout", attempt, "giving_up")
+                raise FetchError(f"{url} timed out after {attempt} attempts")
+            wait = (BASE_BACKOFF * (2 ** (attempt - 1))) + random.uniform(0, 0.5)
+            log_structured(url, "timeout", attempt, f"retrying_in_{wait:.1f}s")
+            time.sleep(wait)
+            continue
 
-    raise FetchError(f"{url} failed after {max_attempts} attempts")
+    raise FetchError(f"{url} failed after {attempt} attempts")
 
 
 # ---------- Discover & extract ----------
