@@ -132,5 +132,7 @@ latest run: record count, price range, failed pages, cache hits, and
 new/changed/gone counts from change detection. Open it directly in a
 browser — no server needed.
 
+![Dashboard screenshot](docs/dashboard-screenshot.png)
+
 I will not reuse this code on another site without checking its rules
 and terms first.
