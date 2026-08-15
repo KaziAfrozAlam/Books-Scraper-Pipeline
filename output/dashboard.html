@@ -1,0 +1,29 @@
+<!DOCTYPE html>
+<html>
+<head>
+<meta charset="utf-8">
+<title>Scraper Dashboard</title>
+<style>
+  body { font-family: system-ui, sans-serif; margin: 2rem; background: #f7f7f8; color: #1a1a1a; }
+  h1 { margin-bottom: 0.25rem; }
+  .meta { color: #666; margin-bottom: 2rem; }
+  .cards { display: grid; grid-template-columns: repeat(auto-fit, minmax(180px, 1fr)); gap: 1rem; }
+  .card { background: white; border-radius: 8px; padding: 1.25rem; box-shadow: 0 1px 3px rgba(0,0,0,0.1); }
+  .card h2 { margin: 0 0 0.5rem; font-size: 0.85rem; text-transform: uppercase; color: #888; }
+  .card .value { font-size: 1.8rem; font-weight: 600; }
+  .fail { color: #27ae60; }
+</style>
+</head>
+<body>
+  <h1>Books to Scrape — Run Dashboard</h1>
+  <p class="meta">Last run: 2026-08-15T09:34:32Z · duration 0.95s</p>
+  <div class="cards">
+    <div class="card"><h2>Valid records</h2><div class="value">60</div></div>
+    <div class="card"><h2>Invalid records</h2><div class="value">0</div></div>
+    <div class="card"><h2>Price range</h2><div class="value">£12.84 – £57.31</div></div>
+    <div class="card"><h2>Failed pages</h2><div class="value fail">0</div></div>
+    <div class="card"><h2>Cache hits</h2><div class="value">63</div></div>
+    <div class="card"><h2>New / Changed / Gone</h2><div class="value">0 / 0 / 0</div></div>
+  </div>
+</body>
+</html>

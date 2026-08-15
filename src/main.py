@@ -335,7 +335,7 @@ def export_csv(valid_records: list[dict]):
 
 # ---------- Report ----------
 
-def write_run_report(start_time, valid_count, invalid_count):
+def write_run_report(start_time, valid_count, invalid_count) -> dict:
     duration_seconds = round(time.time() - start_time, 2)
     report = {
         "start_time": datetime.fromtimestamp(start_time, tz=timezone.utc).isoformat(timespec="seconds").replace("+00:00", "Z"),
@@ -351,7 +351,48 @@ def write_run_report(start_time, valid_count, invalid_count):
     with open(output_dir / "run-report.json", "w", encoding="utf-8") as f:
         json.dump(report, f, indent=2)
     print(json.dumps(report, indent=2))
+    return report
 
+def build_dashboard(valid_records: list[dict], report: dict, change_summary: dict):
+    """Generate a single static HTML dashboard from the latest run's data."""
+    prices = [r["price_gbp"] for r in valid_records]
+    price_min = min(prices) if prices else 0
+    price_max = max(prices) if prices else 0
+
+    html = f"""<!DOCTYPE html>
+<html>
+<head>
+<meta charset="utf-8">
+<title>Scraper Dashboard</title>
+<style>
+  body {{ font-family: system-ui, sans-serif; margin: 2rem; background: #f7f7f8; color: #1a1a1a; }}
+  h1 {{ margin-bottom: 0.25rem; }}
+  .meta {{ color: #666; margin-bottom: 2rem; }}
+  .cards {{ display: grid; grid-template-columns: repeat(auto-fit, minmax(180px, 1fr)); gap: 1rem; }}
+  .card {{ background: white; border-radius: 8px; padding: 1.25rem; box-shadow: 0 1px 3px rgba(0,0,0,0.1); }}
+  .card h2 {{ margin: 0 0 0.5rem; font-size: 0.85rem; text-transform: uppercase; color: #888; }}
+  .card .value {{ font-size: 1.8rem; font-weight: 600; }}
+  .fail {{ color: {"#c0392b" if report["failed_pages"] else "#27ae60"}; }}
+</style>
+</head>
+<body>
+  <h1>Books to Scrape — Run Dashboard</h1>
+  <p class="meta">Last run: {report["start_time"]} · duration {report["duration_seconds"]}s</p>
+  <div class="cards">
+    <div class="card"><h2>Valid records</h2><div class="value">{report["valid_records"]}</div></div>
+    <div class="card"><h2>Invalid records</h2><div class="value">{report["invalid_records"]}</div></div>
+    <div class="card"><h2>Price range</h2><div class="value">£{price_min:.2f} – £{price_max:.2f}</div></div>
+    <div class="card"><h2>Failed pages</h2><div class="value fail">{report["failed_pages"]}</div></div>
+    <div class="card"><h2>Cache hits</h2><div class="value">{report["cache_hits"]}</div></div>
+    <div class="card"><h2>New / Changed / Gone</h2><div class="value">{change_summary["new"]} / {change_summary["changed"]} / {change_summary["gone"]}</div></div>
+  </div>
+</body>
+</html>"""
+
+    output_dir = Path("output")
+    output_dir.mkdir(exist_ok=True)
+    (output_dir / "dashboard.html").write_text(html, encoding="utf-8")
+    print("dashboard=output/dashboard.html")
 
 # ---------- Main ----------
 
@@ -362,5 +403,6 @@ if __name__ == "__main__":
     valid_records, invalid_records = clean_and_validate(records)
     store_records(valid_records, invalid_records)
     export_csv(valid_records)
-    detect_changes(valid_records)
-    write_run_report(start_time, len(valid_records), len(invalid_records))
+    change_summary = detect_changes(valid_records)
+    report = write_run_report(start_time, len(valid_records), len(invalid_records))
+    build_dashboard(valid_records, report, change_summary)

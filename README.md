@@ -126,5 +126,11 @@ which always changes) and compared against `output/record-hashes.json`
 from the previous run. The run prints a summary of new / changed /
 unchanged / gone records, then updates the snapshot for next time.
 
+## Tiny dashboard
+`output/dashboard.html` is a self-contained static page summarizing the
+latest run: record count, price range, failed pages, cache hits, and
+new/changed/gone counts from change detection. Open it directly in a
+browser — no server needed.
+
 I will not reuse this code on another site without checking its rules
 and terms first.
