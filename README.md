@@ -107,5 +107,11 @@ optional `rating_text` and `description` fields are written as empty
 strings when missing. `description` may also contain commas or quotes,
 which are safely handled by Python's `csv` module's quoting.
 
+## Selector fixtures
+`tests/fixtures/` contains two hand-crafted HTML fixtures — one with a
+missing description, one with extra whitespace — used to test the
+extraction logic without hitting the live site. Run with:
+`python tests/test_extraction.py` or `pytest tests/ -v`.
+
 I will not reuse this code on another site without checking its rules
 and terms first.
