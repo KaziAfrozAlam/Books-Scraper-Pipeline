@@ -101,5 +101,11 @@ exponential backoff with jitter — good enough for a sandbox, but a
 production scraper should back off progressively and respect a
 `Retry-After` header if the server sends one.
 
+## CSV export
+`output/books.csv` mirrors `books.json`. Since CSV has no `null`, the
+optional `rating_text` and `description` fields are written as empty
+strings when missing. `description` may also contain commas or quotes,
+which are safely handled by Python's `csv` module's quoting.
+
 I will not reuse this code on another site without checking its rules
 and terms first.

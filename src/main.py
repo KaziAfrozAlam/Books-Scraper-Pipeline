@@ -2,6 +2,7 @@ import time
 import json
 import re
 import requests
+import csv
 from datetime import datetime, timezone
 from pathlib import Path
 from urllib.parse import urljoin
@@ -231,6 +232,29 @@ def store_records(valid_records: list[dict], invalid_records: list[dict]):
     print(f"valid_records={len(valid_records)}")
     print(f"invalid_records={len(invalid_records)}")
 
+def export_csv(valid_records: list[dict]):
+    """Export validated records to CSV. Nested/optional fields are flattened to plain strings."""
+    output_dir = Path("output")
+    output_dir.mkdir(exist_ok=True)
+    csv_path = output_dir / "books.csv"
+
+    fieldnames = [
+        "title", "product_url", "price_text", "price_gbp",
+        "availability_text", "rating_text", "description",
+        "source_page", "fetched_at",
+    ]
+
+    with open(csv_path, "w", newline="", encoding="utf-8") as f:
+        writer = csv.DictWriter(f, fieldnames=fieldnames)
+        writer.writeheader()
+        for record in valid_records:
+            row = dict(record)
+            # None -> empty string; CSV has no concept of null
+            row["rating_text"] = row["rating_text"] or ""
+            row["description"] = row["description"] or ""
+            writer.writerow(row)
+
+    print(f"csv_export=output/books.csv ({len(valid_records)} rows)")
 
 # ---------- Report ----------
 
@@ -260,4 +284,5 @@ if __name__ == "__main__":
     records = extract_all_books(book_urls)
     valid_records, invalid_records = clean_and_validate(records)
     store_records(valid_records, invalid_records)
+    export_csv(valid_records)
     write_run_report(start_time, len(valid_records), len(invalid_records))
